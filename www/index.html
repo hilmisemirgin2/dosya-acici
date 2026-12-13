@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<title>Dosya Açıcı</title>
+<meta name="claude:search" content="Reklamsız evrensel dosya görüntüleyici. PDF, resim, TIFF, metin, Word, Excel, PowerPoint ve ZIP dosyalarını telefonda açıp gösterir. Koyu temalı, basit bir dosya okuyucu.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--card:#f1f1f4;--ac:#2f6fed;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15161a;--fg:#eee;--card:#25262c;--ac:#6c9bff}}
+:root[data-theme=dark]{--bg:#15161a;--fg:#eee;--card:#25262c;--ac:#6c9bff}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+header{padding:14px;display:flex;gap:10px;align-items:center;position:sticky;top:0;background:var(--bg);z-index:5}
+h1{font-size:18px;margin:0;flex:1}
+label.b{background:var(--ac);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600}
+input{display:none}
+#v{padding:0 12px 24px}
+.m{color:#888;text-align:center;margin-top:60px;line-height:1.5}
+img,canvas,video{max-width:100%;display:block;margin:8px auto}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--card);padding:12px;border-radius:10px}
+.sc{overflow-x:auto}table{border-collapse:collapse}td,th{border:1px solid #8884;padding:4px 8px}
+.it{background:var(--card);padding:12px;border-radius:10px;margin:6px 0}
+.sl{background:var(--card);padding:12px;border-radius:10px;margin:10px 0}
+.n{font-size:13px;color:#888}
+</style></head><body>
+<header><h1>📂 Dosya Açıcı</h1><label class="b">Dosya seç<input type="file" id="f" multiple></label></header>
+<div id="v"><p class="m">Reklamsız. Sadece telefonunda çalışır, dosyaların hiçbir yere gönderilmez.<br><br>PDF, JPG/PNG/TIFF, TXT, DOCX, XLSX/CSV, PPTX, ZIP, RAR, 7z açılır.</p></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
+<script>
+const v=document.getElementById('v');
+const ex=n=>(n.split('.').pop()||'').toLowerCase();
+const M={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',bmp:'image/bmp',svg:'image/svg+xml',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',m4a:'audio/mp4',mp4:'video/mp4',webm:'video/webm'};
+const T=['txt','md','log','json','xml','html','css','js','csv-raw','ini','cfg','yml','yaml','srt','rtf'];
+function say(t){v.innerHTML='';const p=document.createElement('p');p.className='m';p.textContent=t;v.appendChild(p)}
+function add(el){v.appendChild(el);return el}
+function mk(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+async function show(name,buf){
+ v.innerHTML='';add(mk('div','n',name));
+ const e=ex(name);
+ try{
+  if(M[e]){const b=new Blob([buf],{type:M[e]}),u=URL.createObjectURL(b);
+   if(e.match(/mp3|wav|ogg|m4a/)){const a=mk('audio');a.controls=true;a.src=u;a.style.width='100%';add(a)}
+   else if(e.match(/mp4|webm/)){const a=mk('video');a.controls=true;a.src=u;add(a)}
+   else{const i=mk('img');i.src=u;add(i)}}
+  else if(e=='tif'||e=='tiff'){const ifds=UTIF.decode(buf);for(const f of ifds){UTIF.decodeImage(buf,f);const c=mk('canvas');c.width=f.width;c.height=f.height;const x=c.getContext('2d'),d=x.createImageData(f.width,f.height);d.data.set(UTIF.toRGBA8(f));x.putImageData(d,0,0);add(c)}}
+  else if(e=='pdf'){const d=await pdfjsLib.getDocument({data:buf}).promise;
+   for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),vp=p.getViewport({scale:1.6}),c=mk('canvas');c.width=vp.width;c.height=vp.height;add(c);await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise}}
+  else if(e=='docx'){const r=await mammoth.convertToHtml({arrayBuffer:buf});const d=mk('div');d.innerHTML=r.value;add(d)}
+  else if(e=='xlsx'||e=='xls'||e=='csv'||e=='ods'){const w=XLSX.read(buf,{type:'array'});for(const s of w.SheetNames){add(mk('h3',0,s));const d=mk('div','sc');d.innerHTML=XLSX.utils.sheet_to_html(w.Sheets[s]);add(d)}}
+  else if(e=='pptx'){const z=await JSZip.loadAsync(buf);const ks=Object.keys(z.files).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((a,b)=>a.match(/\d+/)[0]-b.match(/\d+/)[0]);
+   let n=0;for(const k of ks){const x=await z.file(k).async('string');const t=[...x.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m=>m[1]).join('\n');const s=mk('div','sl');s.appendChild(mk('b',0,'Slayt '+(++n)));s.appendChild(mk('pre',0,t.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>')));add(s)}}
+  else if(e=='zip'||e=='apk'||e=='jar'){const z=await JSZip.loadAsync(buf);for(const k of Object.keys(z.files)){if(z.files[k].dir)continue;const r=mk('div','it',k);r.onclick=async()=>show(k,await z.file(k).async('arraybuffer'));add(r)}}
+  else if(['rar','7z','tar','gz','cbr'].includes(e)){
+   for(let i=0;i<25&&!window.LA;i++)await new Promise(r=>setTimeout(r,200));
+   if(!window.LA){say('Arşiv modülü yüklenemedi.');return}
+   const a=await window.LA.open(new File([buf],name));const l=await a.getFilesArray();
+   for(const o of l){const r=mk('div','it',(o.path||'')+o.file.name);r.onclick=async()=>{let f=o.file;if(f.extract)f=await f.extract();show(f.name,await f.arrayBuffer())};add(r)}}
+  else{const t=new TextDecoder('utf-8').decode(buf);if(t.includes('\u0000'))say('Bu dosya türü ('+e+') görüntülenemedi.');else add(mk('pre',0,t))}
+ }catch(err){say('Dosya açılamadı: '+err.message)}
+ window.scrollTo(0,0)}
+document.getElementById('f').onchange=async ev=>{const fs=[...ev.target.files];if(!fs.length)return;
+ if(fs.length>1){v.innerHTML='';for(const f of fs){const r=mk('div','it',f.name);r.onclick=async()=>show(f.name,await f.arrayBuffer());add(r)}}
+ else show(fs[0].name,await fs[0].arrayBuffer())};
+window.checkOpen=async()=>{if(!window.AndroidOpen)return;const p=window.AndroidOpen.take();if(!p)return;const [u,n]=JSON.parse(p);try{const r=await fetch(u);show(n,await r.arrayBuffer())}catch(e){say('Dosya açılamadı: '+e.message)}};
+checkOpen();document.addEventListener('visibilitychange',checkOpen);
+</script>
+<script type="module">
+window.LAp=import('./libarchive/libarchive.js').then(m=>{m.Archive.init({workerUrl:'./libarchive/worker-bundle.js'});window.LA=m.Archive}).catch(()=>{});
+</script></body></html>
