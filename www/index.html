@@ -50,6 +50,30 @@ audio,video{width:100%;border-radius:16px}
 .bt.pri{background:linear-gradient(135deg,#7c5cff,#3ea6ff);color:#fff}
 .bt.ghost{background:0;color:var(--mu)}
 .ts{position:fixed;left:50%;bottom:calc(40px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#23252f;color:#fff;padding:12px 18px;border-radius:14px;z-index:30;max-width:88%;text-align:center;box-shadow:0 10px 30px #0006}
+
+.act{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;flex-direction:column;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--s1) 90%,transparent);backdrop-filter:blur(16px);border-top:1px solid var(--bd)}
+.row{display:flex;gap:8px;overflow-x:auto;align-items:center;scrollbar-width:none}.row::-webkit-scrollbar{display:none}
+.ab{flex:1 0 62px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:14px;border:0;background:var(--s2);color:var(--fg);font:600 11px system-ui}
+.ab.on{background:linear-gradient(135deg,#7c5cff,#3ea6ff);color:#fff}
+.sw{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--bd);padding:0}.sw.on{outline:2px solid #3ea6ff;outline-offset:2px}
+input[type=range]{flex:1;min-width:90px}
+.hasact .stage{bottom:var(--ab,78px)}.hasact .doc{padding-bottom:120px}
+.ta{position:absolute;inset:0;width:100%;height:100%;border:0;outline:0;resize:none;background:var(--bg);color:var(--fg);font:15px/1.5 ui-monospace,Menlo,monospace;padding:14px}
+.inp{width:100%;border-radius:14px;border:1px solid var(--bd);background:var(--s2);color:var(--fg);font:16px system-ui;padding:12px}
+.iw{position:absolute;inset:0 0 var(--ab,130px) 0;display:flex;align-items:center;justify-content:center;touch-action:none;padding:8px}
+.iw canvas{max-width:100%;max-height:100%;touch-action:none;background:#fff}
+.crop{position:absolute;border:2px dashed #fff;box-shadow:0 0 0 9999px #0008;pointer-events:none}
+.ep{position:relative;width:100%;margin:0 0 8px;container-type:inline-size;background:#fff}
+.bgc{position:absolute;inset:0;width:100%;height:100%}
+.sv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ob{position:absolute;touch-action:none;line-height:1.2;white-space:pre;font-family:system-ui,sans-serif}
+.ob.sel{outline:2px dashed #3ea6ff;outline-offset:2px}
+.ob img{width:100%;display:block;pointer-events:none}
+.ob.box{background:#fff}
+.hd{display:none;position:absolute;right:-12px;bottom:-12px;width:24px;height:24px;border-radius:50%;background:#3ea6ff;border:2px solid #fff;touch-action:none}.sel .hd{display:block}
+.drawing .ep{touch-action:none}
+.ob{z-index:2}
+
 </style></head><body>
 <div id="app">
 <div id="bar" class="bar" hidden>
@@ -65,6 +89,7 @@ audio,video{width:100%;border-radius:16px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script>
 const $=s=>document.querySelector(s),main=$('#main'),bar=$('#bar');
 const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
@@ -90,12 +115,13 @@ async function touch(id){const d=await dbp,s=d.transaction('meta','readwrite').o
 async function getBuf(id){const d=await dbp;return(await P(d.transaction('blob').objectStore('blob').get(id))).arrayBuffer()}
 async function saveRecent(name,buf,hint){try{const d=await dbp;if(!d||buf.byteLength>100e6)return;for(const o of(await recents()).filter(o=>o.name==name&&o.size==buf.byteLength))await del(o.id);const id=Date.now(),tx=d.transaction(['meta','blob'],'readwrite');tx.objectStore('meta').put({id,name,size:buf.byteLength,t:id,hint:hint||''});tx.objectStore('blob').put(new Blob([buf]),id);await done(tx);for(const o of(await recents()).slice(30))await del(o.id)}catch(e){}}
 /* ---- gezinme (geri tuşu) ---- */
+const Ed={dirty:false};let lastHint='';
 const views=[()=>home()];
-const render=()=>views[views.length-1]();
+const render=()=>{$('.act')?.remove();main.classList.remove('hasact');main.style.removeProperty('--ab');views[views.length-1]()};
 function push(fn){views.push(fn);history.pushState({n:views.length},'');render()}
-addEventListener('popstate',()=>{const ov=$('.ov');if(ov){ov.remove();history.pushState({},'');return}if(views.length>1){views.pop();render()}});
+addEventListener('popstate',()=>{const ov=$('.ov');if(ov){ov.remove();history.pushState({},'');return}if(Ed.dirty&&!confirm('Kaydedilmemiş değişiklikler silinsin mi?')){history.pushState({},'');return}Ed.dirty=false;if(views.length>1){views.pop();render()}});
 $('#bk').onclick=()=>history.back();
-function setBar(t,o={}){bar.hidden=false;$('#tt').textContent=t;$('#zo').hidden=$('#zi').hidden=!o.zoom;$('#ex').hidden=!o.ex;$('#ex').onclick=o.ex||null}
+function setBar(t,o={}){bar.hidden=false;$('#tt').textContent=t;$('#zo').hidden=$('#zi').hidden=!o.zoom;$('#ex').hidden=!o.ex;$('#ex').textContent=o.lb||'Çıkar';$('#ex').onclick=o.ex||null}
 /* ---- ana sayfa ---- */
 async function home(){
  bar.hidden=true;main.innerHTML='';
@@ -113,7 +139,7 @@ async function home(){
 async function pick(ev){const fs=[...ev.target.files];ev.target.value='';if(!fs.length)return;
  if(fs.length==1)return openFile(fs[0].name,await fs[0].arrayBuffer(),true);
  for(const f of fs)await saveRecent(f.name,await f.arrayBuffer());toast(fs.length+' dosya listeye eklendi');home()}
-function openFile(name,buf,save,hint){if(save)saveRecent(name,buf,hint);if(kind(ex(name))=='arc')return askArc(name,buf,hint);push(()=>fileView(name,buf))}
+function openFile(name,buf,save,hint){lastHint=hint||'';if(save)saveRecent(name,buf,hint);if(kind(ex(name))=='arc')return askArc(name,buf,hint);push(()=>fileView(name,buf))}
 /* ---- yakınlaştırma ---- */
 const Z={sc:1};
 function setScale(n,cx,cy){n=Math.max(1,Math.min(6,n));const r=n/Z.sc,st=Z.st,x=(st.scrollLeft+cx)*r-cx,y=(st.scrollTop+cy)*r-cy;Z.sc=n;Z.zc.style.width=n*100+'%';if(Z.zc.dataset.fit)Z.zc.style.height=st.clientHeight*n+'px';st.scrollLeft=x;st.scrollTop=y}
@@ -128,6 +154,8 @@ $('#zo').onclick=()=>setScale(Z.sc/1.4,Z.st.clientWidth/2,Z.st.clientHeight/2);
 async function fileView(name,buf){
  const e=ex(name),k=kind(e),zm=k=='img'||k=='pdf';
  setBar(name,{zoom:zm});main.innerHTML='';
+ const canEdit=k=='pdf'||(k=='img'&&['jpg','jpeg','png','webp','bmp'].includes(e))||k=='xls'||(k=='txt'&&!new TextDecoder().decode(buf.slice(0,4000)).includes('\u0000'));
+ actbar([['📤','Paylaş',()=>shareFile(name,buf)]].concat(canEdit?[['✏️','Düzenle',()=>startEdit(name,buf)]]:[]));
  let st,zc,out;
  if(zm){st=E('div','stage');zc=E('div','zc');st.appendChild(zc);main.appendChild(st);initZoom(st,zc);out=zc}
  else{out=E('div','doc');main.appendChild(out)}
@@ -135,7 +163,7 @@ async function fileView(name,buf){
  try{
   if(k=='img'&&M[e]){const i=E('img');i.src=URL.createObjectURL(new Blob([buf],{type:M[e]}));i.style.cssText='width:100%;height:100%;object-fit:contain;display:block';zc.dataset.fit=1;zc.style.height=st.clientHeight+'px';zc.appendChild(i)}
   else if(k=='img'){for(const f of UTIF.decode(buf)){UTIF.decodeImage(buf,f);const c=E('canvas','pg');c.width=f.width;c.height=f.height;const x=c.getContext('2d'),d=x.createImageData(f.width,f.height);d.data.set(UTIF.toRGBA8(f));x.putImageData(d,0,0);zc.appendChild(c)}}
-  else if(k=='pdf'){const d=await pdfjsLib.getDocument({data:buf}).promise;
+  else if(k=='pdf'){const d=await pdfjsLib.getDocument({data:buf.slice(0)}).promise;
    const io=new IntersectionObserver(es=>es.forEach(async en=>{const c=en.target;try{if(en.isIntersecting&&!c._r){c._r=1;const vp=c._p.getViewport({scale:2});c.width=vp.width;c.height=vp.height;await c._p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise}else if(!en.isIntersecting&&c._r){c._r=0;c.width=1;c.height=1}}catch(x){}}),{root:st,rootMargin:'1200px 0px'});
    for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),v=p.getViewport({scale:1}),c=E('canvas','pg');c.style.aspectRatio=v.width+'/'+v.height;c._p=p;zc.appendChild(c);io.observe(c)}}
   else if(k=='med'){const a=E(M[e][0]=='a'?'audio':'video');a.controls=true;a.src=URL.createObjectURL(new Blob([buf],{type:M[e]}));out.appendChild(a)}
@@ -194,6 +222,141 @@ async function extractTo(name,en,tree,fname){
    if(!A.openOut(tree,rel)){bad++;continue}
    const u=new Uint8Array(buf),C=3*349525;for(let i=0;i<u.length;i+=C)A.writeChunk(b64(u.subarray(i,i+C)));A.closeOut()}
   toast(bad?(en.length-bad)+' dosya çıkarıldı, '+bad+' dosya yazılamadı.':'Bitti. "'+(fname||'seçtiğin klasör')+'" içindeki "'+base+'" klasörüne çıkarıldı.')}catch(er){toast('Çıkarılamadı: '+er.message)}}
+/* ---- düzenleme, kaydetme, paylaşma ---- */
+const cap=n=>window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins[n];
+const PAL=['#e5484d','#ff9640','#f5c518','#34c46b','#3ea6ff','#7c5cff','#111111','#ffffff'];
+const edName=n=>{const i=n.lastIndexOf('.');return i<0?n+'_duzenli':n.slice(0,i)+'_duzenli'+n.slice(i)};
+const hexRGB=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+const dataBytes=d=>Uint8Array.from(atob(d.split(',')[1]),c=>c.charCodeAt(0));
+function btn(ic,lb,fn,on){const b=E('button','ab'+(on?' on':''));b.innerHTML='<span style="font-size:20px;line-height:1">'+ic+'</span>'+lb;b.onclick=fn;return b}
+function mkAct(){const a=E('div','act');document.body.appendChild(a);main.classList.add('hasact');return a}
+const fitAct=a=>main.style.setProperty('--ab',a.offsetHeight+'px');
+function actbar(items){const a=mkAct(),r=E('div','row');for(const[ic,lb,fn]of items)r.appendChild(btn(ic,lb,fn));a.appendChild(r);return a}
+function swatches(p,cur,fn){for(const c of PAL){const s=E('button','sw'+(c==cur?' on':''));s.style.background=c;s.onclick=()=>fn(c);p.appendChild(s)}}
+function rng(min,max,v,fn){const r=E('input');r.type='range';r.min=min;r.max=max;r.value=v;r.oninput=()=>fn(+r.value);return r}
+function askText(title,init,cb){const ov=E('div','ov'),sh=E('div','sh');ov.appendChild(sh);const t=E('div','nm',title);t.style.cssText='font-size:18px;margin:4px 4px 10px';
+ const ta=E('textarea','inp');ta.value=init;ta.rows=3;const ok=E('button','bt pri','Tamam'),no=E('button','bt ghost','Vazgeç');
+ ok.onclick=()=>{ov.remove();cb(ta.value)};no.onclick=()=>ov.remove();sh.append(t,ta,ok,no);document.body.appendChild(ov);setTimeout(()=>ta.focus(),60)}
+async function shareFile(name,buf){const FS=cap('Filesystem'),SH=cap('Share');if(!FS||!SH)return toast('Paylaşma yalnızca kurulu uygulamada çalışır');
+ try{const r=await FS.writeFile({path:'paylas/'+name.replace(/[\\/:*?"<>|]/g,'_'),data:b64(buf),directory:'CACHE',recursive:true});await SH.share({title:name,files:[r.uri]})}catch(er){if(!/cancel/i.test(er.message||''))toast('Paylaşılamadı: '+(er.message||er))}}
+function writeTree(tree,rel,buf){const A=window.AndroidOpen;if(!A.openOut(tree,rel))throw Error('dosya yazılamadı');const u=new Uint8Array(buf),C=3*349525;for(let i=0;i<u.length;i+=C)A.writeChunk(b64(u.subarray(i,i+C)));A.closeOut()}
+function saveAs(name,buf,done){
+ const ov=E('div','ov'),sh=E('div','sh');ov.appendChild(sh);
+ const t=E('div','nm','Nereye kaydedilsin?');t.style.cssText='font-size:18px;margin:4px 4px 2px';const s=E('div','mu','Dosya "'+name+'" adıyla yeni kopya olarak kaydedilir, orijinale dokunulmaz.');s.style.margin='0 4px 8px';sh.append(t,s);
+ const b1=E('button','bt pri',lastHint?'Dosyanın klasörüne kaydet':'Klasör seç'),b2=E('button','bt','Belgeler/DosyaAcici'),b3=E('button','bt','Paylaş'),b4=E('button','bt ghost','Vazgeç');
+ b1.onclick=async()=>{ov.remove();if(!(window.AndroidOpen&&window.AndroidOpen.pickFolder))return toast('Kaydetme yalnızca kurulu uygulamada çalışır');const f=await pickFolder(lastHint);if(!f)return;try{writeTree(f.uri,name,buf);saveRecent(name,buf);toast('Kaydedildi: '+(f.name||'klasör')+'/'+name);done&&done()}catch(er){toast('Kaydedilemedi: '+er.message)}};
+ b2.onclick=async()=>{ov.remove();const FS=cap('Filesystem');if(!FS)return toast('Kaydetme yalnızca kurulu uygulamada çalışır');try{try{await FS.requestPermissions()}catch(x){}await FS.writeFile({path:'DosyaAcici/'+name,data:b64(buf),directory:'DOCUMENTS',recursive:true});saveRecent(name,buf);toast('Kaydedildi: Belgeler/DosyaAcici/'+name);done&&done()}catch(er){toast('Kaydedilemedi: '+er.message)}};
+ b3.onclick=()=>{ov.remove();shareFile(name,buf)};b4.onclick=()=>ov.remove();ov.onclick=ev=>{if(ev.target==ov)ov.remove()};
+ sh.append(b1,b2,b3,b4);document.body.appendChild(ov)}
+function afterSave(name,buf){Ed.dirty=false;views[views.length-2]=()=>fileView(name,buf);history.back()}
+function startEdit(name,buf){const k=kind(ex(name));push(()=>k=='pdf'?pdfEdit(name,buf):k=='img'?imgEdit(name,buf):k=='xls'?sheetEdit(name,buf):txtEdit(name,buf))}
+/* metin */
+function txtEdit(name,buf){Ed.dirty=false;main.innerHTML='';const ta=E('textarea','ta');ta.value=new TextDecoder().decode(buf);ta.oninput=()=>Ed.dirty=true;main.appendChild(ta);
+ setBar('Düzenle',{lb:'Kaydet',ex:()=>{const nb=new TextEncoder().encode(ta.value).buffer,nm=edName(name);saveAs(nm,nb,()=>afterSave(nm,nb))}})}
+/* tablo */
+function sheetEdit(name,buf){Ed.dirty=false;main.innerHTML='';const e=ex(name),w=XLSX.read(buf,{type:'array'}),d=E('div','doc'),tabs=[];let cur=null;main.appendChild(d);
+ for(const s of w.SheetNames){d.appendChild(E('h3',0,s));const c=E('div','sc');c.innerHTML=XLSX.utils.sheet_to_html(w.Sheets[s],{editable:true});c.dataset.n=s;d.appendChild(c);tabs.push(c)}
+ d.addEventListener('input',()=>Ed.dirty=true);d.addEventListener('focusin',ev=>cur=ev.target.closest('table'));
+ setBar('Düzenle',{lb:'Kaydet',ex:()=>{const csv=e=='csv',nm=edName(name).replace(/\.[^.]+$/,csv?'.csv':'.xlsx');let out;
+  if(csv)out=new TextEncoder().encode('\ufeff'+XLSX.utils.sheet_to_csv(XLSX.utils.table_to_sheet(tabs[0].querySelector('table')))).buffer;
+  else{const wb=XLSX.utils.book_new();for(const c of tabs)XLSX.utils.book_append_sheet(wb,XLSX.utils.table_to_sheet(c.querySelector('table')),c.dataset.n.slice(0,31));out=XLSX.write(wb,{type:'array',bookType:'xlsx'})}
+  saveAs(nm,out,()=>afterSave(nm,out))}});
+ actbar([['➕','Satır ekle',()=>{const t=cur||tabs[0].querySelector('table'),r=t.rows[t.rows.length-1].cloneNode(true);for(const c of r.cells)c.textContent='';t.tBodies[0].appendChild(r);Ed.dirty=true}]])}
+/* resim */
+async function imgEdit(name,buf){
+ Ed.dirty=false;main.innerHTML='';setBar('Düzenle',{lb:'Kaydet',ex:save});
+ const e=ex(name),mime=M[e]=='image/jpeg'?'image/jpeg':M[e]=='image/webp'?'image/webp':'image/png';
+ const bm=await createImageBitmap(new Blob([buf],{type:M[e]})),k=Math.min(1,3000/Math.max(bm.width,bm.height));
+ const cv=E('canvas');cv.width=Math.round(bm.width*k);cv.height=Math.round(bm.height*k);cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);
+ const wrap=E('div','iw'),cr=E('div','crop');cr.hidden=true;wrap.append(cv,cr);main.appendChild(wrap);
+ const a=mkAct(),ra=E('div','row'),rb=E('div','row');a.append(ra,rb);
+ let tool='draw',col=PAL[0],sz=6,hist=[],box=null,drawing=0,last=null;
+ const cx=()=>cv.getContext('2d');
+ const snap=()=>{const c=E('canvas');c.width=cv.width;c.height=cv.height;c.getContext('2d').drawImage(cv,0,0);hist.push(c);if(hist.length>12)hist.shift();Ed.dirty=true};
+ const undo=()=>{const c=hist.pop();if(!c)return;cv.width=c.width;cv.height=c.height;cx().drawImage(c,0,0)};
+ const pt=(x,y)=>{const r=cv.getBoundingClientRect();return[(x-r.left)*cv.width/r.width,(y-r.top)*cv.height/r.height]};
+ function ui(){ra.innerHTML='';rb.innerHTML='';
+  ra.append(btn('✏️','Çiz',()=>{tool='draw';box=null;cr.hidden=true;ui()},tool=='draw'),btn('🅰️','Yazı',()=>{tool='text';box=null;cr.hidden=true;ui()},tool=='text'),btn('✂️','Kırp',()=>{tool='crop';ui()},tool=='crop'),btn('🔄','Döndür',rot),btn('↩️','Geri al',undo));
+  if(tool=='crop')rb.append(btn('✅','Kırpmayı uygula',doCrop),btn('✖️','Vazgeç',()=>{box=null;cr.hidden=true}),E('span','mu','Resmin üstünde sürükleyerek alan seç'));
+  else{swatches(rb,col,c=>{col=c;ui()});rb.appendChild(rng(2,24,sz,v=>sz=v))}
+  fitAct(a)}
+ function stroke(p,q){const x=cx();x.strokeStyle=col;x.lineWidth=sz*cv.width/800;x.lineCap=x.lineJoin='round';x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1]);x.stroke()}
+ function drawBox(){const w=wrap.getBoundingClientRect(),l=Math.min(box.x0,box.x1),t=Math.min(box.y0,box.y1);Object.assign(cr.style,{left:l-w.left+'px',top:t-w.top+'px',width:Math.abs(box.x1-box.x0)+'px',height:Math.abs(box.y1-box.y0)+'px'});cr.hidden=false}
+ wrap.onpointerdown=ev=>{
+  if(tool=='draw'&&ev.target==cv){snap();drawing=1;last=pt(ev.clientX,ev.clientY);wrap.setPointerCapture(ev.pointerId);stroke(last,last)}
+  else if(tool=='text'&&ev.target==cv){const p=pt(ev.clientX,ev.clientY);askText('Yazı ekle','',t=>{if(!t.trim())return;snap();const x=cx(),fs=sz*cv.width/150;x.fillStyle=col;x.font='bold '+fs+'px system-ui,sans-serif';x.textBaseline='top';t.split('\n').forEach((l,i)=>x.fillText(l,p[0],p[1]+i*fs*1.2))})}
+  else if(tool=='crop'){box={x0:ev.clientX,y0:ev.clientY,x1:ev.clientX,y1:ev.clientY};wrap.setPointerCapture(ev.pointerId);drawBox()}};
+ wrap.onpointermove=ev=>{if(drawing){const p=pt(ev.clientX,ev.clientY);stroke(last,p);last=p}else if(tool=='crop'&&box&&ev.buttons){box.x1=ev.clientX;box.y1=ev.clientY;drawBox()}};
+ wrap.onpointerup=()=>{drawing=0};
+ function rot(){snap();const c=E('canvas');c.width=cv.height;c.height=cv.width;const x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(cv,0,0);cv.width=c.width;cv.height=c.height;cx().drawImage(c,0,0)}
+ function doCrop(){if(!box)return toast('Önce resmin üstünde alan seç');const p=pt(Math.min(box.x0,box.x1),Math.min(box.y0,box.y1)),q=pt(Math.max(box.x0,box.x1),Math.max(box.y0,box.y1));
+  const x0=Math.max(0,p[0]),y0=Math.max(0,p[1]),w=Math.min(cv.width,q[0])-x0,h=Math.min(cv.height,q[1])-y0;if(w<10||h<10)return toast('Kırpılacak alan çok küçük');
+  snap();const c=E('canvas');c.width=Math.round(w);c.height=Math.round(h);c.getContext('2d').drawImage(cv,x0,y0,w,h,0,0,c.width,c.height);cv.width=c.width;cv.height=c.height;cx().drawImage(c,0,0);box=null;cr.hidden=true}
+ function save(){cv.toBlob(async b=>{const nb=await b.arrayBuffer(),nm=edName(name).replace(/\.[^.]+$/,'.'+(mime=='image/jpeg'?'jpg':mime=='image/webp'?'webp':'png'));saveAs(nm,nb,()=>afterSave(nm,nb))},mime,.92)}
+ ui()}
+/* PDF */
+function mkIO(st){return new IntersectionObserver(es=>es.forEach(async en=>{const c=en.target;try{if(en.isIntersecting&&!c._r){c._r=1;const vp=c._p.getViewport({scale:2});c.width=vp.width;c.height=vp.height;await c._p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise}else if(!en.isIntersecting&&c._r){c._r=0;c.width=1;c.height=1}}catch(x){}}),{root:st,rootMargin:'1200px 0px'})}
+function textPng(o,W){const sc=4,fs=o.s/100*W*sc,c=E('canvas'),x=c.getContext('2d'),f=(o.b?'bold ':'')+fs+'px system-ui,sans-serif',L=o.text.split('\n');
+ x.font=f;c.width=Math.ceil(Math.max(...L.map(l=>x.measureText(l).width)))+6;c.height=Math.ceil(fs*1.2*L.length)+6;
+ x.font=f;x.fillStyle=o.c;x.textBaseline='top';L.forEach((l,i)=>x.fillText(l,3,i*fs*1.2+3));return{data:c.toDataURL('image/png'),w:c.width/sc,h:c.height/sc}}
+async function pdfEdit(name,buf){
+ Ed.dirty=false;main.innerHTML='';setBar('Düzenle',{zoom:1,lb:'Kaydet',ex:save});
+ const a=mkAct(),ra=E('div','row'),rb=E('div','row');a.append(ra,rb);
+ const st=E('div','stage'),zc=E('div','zc'),fi=E('input');fi.type='file';fi.accept='image/*';st.appendChild(zc);main.append(st,fi);initZoom(st,zc);
+ const NS='http://www.w3.org/2000/svg',pgs=[],hist=[];let tool='sel',sel=null,col=PAL[0],sz=3;
+ const curPage=()=>{const t=st.getBoundingClientRect().top+60;return pgs.find(p=>!p.del&&p.el.getBoundingClientRect().bottom>t)||pgs.find(p=>!p.del)};
+ function select(o){if(sel&&sel.n)sel.n.classList.remove('sel');sel=o;if(o)o.n.classList.add('sel');ui()}
+ function style(o){const n=o.n;n.style.left=o.x+'%';n.style.top=o.y+'%';if(o.t=='text'){n.firstChild.textContent=o.text;n.style.fontSize=o.s+'cqw';n.style.color=o.c;n.style.fontWeight=o.b?'700':'400'}else{n.style.width=o.w+'%';if(o.t=='box'){n.style.height=o.h+'%';n.style.background=o.bg||'#fff'}}}
+ function mk(pg,o){const n=E('div','ob '+o.t);o.n=n;o.pg=pg;
+  if(o.t=='text')n.appendChild(E('span'));else if(o.t=='img'){const i=E('img');i.src=o.data;n.appendChild(i)}
+  if(o.t!='text'){const h=E('div','hd');n.appendChild(h);h.onpointerdown=ev=>{ev.stopPropagation();const r=pg.el.getBoundingClientRect(),sx=ev.clientX,sy=ev.clientY,w=o.w,hh=o.h;h.setPointerCapture(ev.pointerId);
+   h.onpointermove=e=>{o.w=Math.max(3,w+(e.clientX-sx)/r.width*100);if(o.t=='box')o.h=Math.max(1,hh+(e.clientY-sy)/r.height*100);style(o);Ed.dirty=true};h.onpointerup=()=>{h.onpointermove=null}}}
+  n.onclick=ev=>ev.stopPropagation();
+  n.onpointerdown=ev=>{if(tool=='draw')return;ev.stopPropagation();select(o);const r=pg.el.getBoundingClientRect(),sx=ev.clientX,sy=ev.clientY,ox=o.x,oy=o.y;n.setPointerCapture(ev.pointerId);
+   n.onpointermove=e=>{o.x=ox+(e.clientX-sx)/r.width*100;o.y=oy+(e.clientY-sy)/r.height*100;style(o);Ed.dirty=true};n.onpointerup=()=>{n.onpointermove=null}};
+  pg.el.appendChild(n);style(o)}
+ function add(pg,o){pg.objs.push(o);mk(pg,o);hist.push({k:'o',o});Ed.dirty=true;select(o)}
+ function rm(o){o.pg.objs=o.pg.objs.filter(x=>x!=o);o.n.remove();if(sel==o)sel=null;Ed.dirty=true;ui()}
+ function undo(){const h=hist.pop();if(!h)return;if(h.k=='g'){for(const o of h.items)if(o.pg.objs.includes(o))rm(o);h.d.classList.remove('dn')}else if(h.k=='o'){if(h.o.pg.objs.includes(h.o))rm(h.o)}else{h.pg.strokes.pop();h.pl.remove()}}
+ function delPage(){const p=curPage();if(!p||pgs.filter(x=>!x.del).length<2)return toast('Son sayfa silinemez');if(confirm('Ekranda görünen sayfa ('+(p.i+1)+') silinsin mi?')){p.del=true;p.el.remove();Ed.dirty=true}}
+ function ui(){ra.innerHTML='';rb.innerHTML='';zc.classList.toggle('drawing',tool=='draw');
+  ra.append(btn('👆','Seç',()=>{tool='sel';select(null)},tool=='sel'),btn('🅰️','Yazı',()=>{tool='text';select(null)},tool=='text'),btn('🖼️','Görsel',()=>fi.click()),btn('⬜','Beyaz kutu',()=>{tool='box';select(null)},tool=='box'),btn('✏️','Çiz',()=>{tool='draw';select(null)},tool=='draw'),btn('↩️','Geri al',undo),btn('🗑️','Sayfayı sil',delPage));
+  if(sel){const o=sel;
+   if(o.t=='text'){rb.append(btn('➖','Küçült',()=>{o.s=Math.max(1,o.s/1.15);style(o)}),btn('➕','Büyüt',()=>{o.s*=1.15;style(o)}),btn('𝗕','Kalın',()=>{o.b=!o.b;style(o);Ed.dirty=true}),btn('✎','Düzenle',()=>askText('Yazıyı düzenle',o.text,t=>{if(t.trim()){o.text=t;style(o);Ed.dirty=true}})));swatches(rb,o.c,c=>{o.c=c;style(o);Ed.dirty=true;ui()})}
+   rb.append(btn('❌','Sil',()=>rm(o)))}
+  else if(tool=='draw'){swatches(rb,col,c=>{col=c;ui()});rb.appendChild(rng(1,12,sz,v=>sz=v))}
+  else if(tool=='text'){swatches(rb,col,c=>{col=c;ui()});rb.appendChild(E('span','mu','Sayfaya dokunarak yazı ekle'))}
+  else if(tool=='box')rb.appendChild(E('span','mu','Eski yazının üstüne dokun, beyaz kutu ekle; sonra üstüne yeni yazı yaz'));
+  else rb.appendChild(E('span','mu','Bir öğeye dokun ve sürükle, ya da yeni öğe ekle'));
+  fitAct(a)}
+ fi.onchange=async()=>{const f=fi.files[0];fi.value='';if(!f)return;const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=E('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);const pg=curPage();if(pg)add(pg,{t:'img',x:20,y:15,w:40,ratio:c.height/c.width,data:c.toDataURL('image/png')})};
+ ui();
+ const d=await pdfjsLib.getDocument({data:buf.slice(0)}).promise,io=mkIO(st);
+ for(let i=1;i<=d.numPages;i++){const p=await d.getPage(i),v=p.getViewport({scale:1}),el=E('div','ep'),c=E('canvas','bgc'),sv=document.createElementNS(NS,'svg');
+  el.style.aspectRatio=v.width+'/'+v.height;sv.setAttribute('viewBox','0 0 1 '+v.height/v.width);sv.setAttribute('preserveAspectRatio','none');sv.setAttribute('class','sv');el.append(c,sv);
+  const pg={i:i-1,p,c,W:v.width,H:v.height,el,sv,asp:v.height/v.width,objs:[],strokes:[],del:false};pgs.push(pg);c._p=p;zc.appendChild(el);io.observe(c);
+  el.onclick=ev=>{const r=el.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*100,y=(ev.clientY-r.top)/r.height*100;
+   if(tool=='text')askText('Yazı ekle','',t=>{if(t.trim())add(pg,{t:'text',x,y,s:3.2,c:col,text:t})});
+   else if(tool=='box')add(pg,{t:'box',x:Math.max(0,x-10),y:Math.max(0,y-1.5),w:30,h:3.5});
+   else select(null)};
+  el.onpointerdown=ev=>{if(tool!='draw'||!ev.isPrimary)return;const r=el.getBoundingClientRect(),f=e=>[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height],s={pts:[f(ev)],c:col,w:sz/800},pl=document.createElementNS(NS,'polyline');
+   pl.setAttribute('fill','none');pl.setAttribute('stroke',s.c);pl.setAttribute('stroke-width',s.w);pl.setAttribute('stroke-linecap','round');pl.setAttribute('stroke-linejoin','round');sv.appendChild(pl);pg.strokes.push(s);hist.push({k:'s',pg,pl});Ed.dirty=true;el.setPointerCapture(ev.pointerId);
+   const upd=()=>pl.setAttribute('points',s.pts.map(q=>q[0]+','+q[1]*pg.asp).join(' '));upd();
+   el.onpointermove=e=>{s.pts.push(f(e));upd()};el.onpointerup=()=>{el.onpointermove=null;el.onpointerup=null}}}
+ async function save(){
+  try{toast('Hazırlanıyor…',1);const L=PDFLib,pdf=await L.PDFDocument.load(buf.slice(0)),all=pdf.getPages();
+   for(const pg of pgs){if(pg.del)continue;const P=all[pg.i],{width:W,height:H}=P.getSize();
+    for(const o of pg.objs){const X=o.x/100*W;
+     if(o.t=='box')P.drawRectangle({x:X,y:H-(o.y+o.h)/100*H,width:o.w/100*W,height:o.h/100*H,color:L.rgb(...hexRGB(o.bg||'#ffffff'))});
+     else{let data=o.data,w,h;if(o.t=='img'){w=o.w/100*W;h=w*o.ratio}else{const t=textPng(o,W);data=t.data;w=t.w;h=t.h}
+      const im=await pdf.embedPng(dataBytes(data));P.drawImage(im,{x:X,y:H-o.y/100*H-h,width:w,height:h})}}
+    for(const s of pg.strokes){const[r,g,b]=hexRGB(s.c),col2=L.rgb(r,g,b);
+     if(s.pts.length==1)P.drawCircle({x:s.pts[0][0]*W,y:H-s.pts[0][1]*H,size:s.w*W/2,color:col2});
+     for(let k=1;k<s.pts.length;k++)P.drawLine({start:{x:s.pts[k-1][0]*W,y:H-s.pts[k-1][1]*H},end:{x:s.pts[k][0]*W,y:H-s.pts[k][1]*H},thickness:s.w*W,color:col2,lineCap:1})}}
+   for(let i=pgs.length-1;i>=0;i--)if(pgs[i].del)pdf.removePage(pgs[i].i);
+   const out=await pdf.save(),nb=out.buffer.slice(out.byteOffset,out.byteOffset+out.byteLength),nm=edName(name);hideToast();saveAs(nm,nb,()=>afterSave(nm,nb))}
+  catch(er){toast('Kaydedilemedi: '+er.message)}}
+}
 /* ---- başka uygulamadan "birlikte aç" ---- */
 window.checkOpen=async()=>{if(!window.AndroidOpen)return;const p=window.AndroidOpen.take();if(!p)return;const[u,n,h]=JSON.parse(p);try{const r=await fetch(u);openFile(n,await r.arrayBuffer(),true,h)}catch(e){toast('Dosya açılamadı: '+e.message)}};
 document.addEventListener('visibilitychange',checkOpen);
